@@ -4,6 +4,7 @@ import z from '@deepseek-ai/schemastery';
 import { createCompanionSupervisor } from './lib/companion-supervisor.js';
 import { createOpenBridge, handleOpenRequest } from './lib/open-bridge.js';
 import { resolvePythonRuntime } from './lib/python-runtime.js';
+import { createShowHandler, SHOW_ROUTE } from './lib/show-request.js';
 import { createRestartPolicy } from './lib/supervisor-policy.js';
 import { createTracker } from './lib/tracker.js';
 
@@ -98,24 +99,36 @@ export function apply(ctx, config) {
   // plugin applied after it; a profile without a web carrier simply never
   // registers the route.
   ctx.inject(['connection'], (scoped) => {
+    /** Disposers for every exact route registered below. */
+    const disposers = [];
     try {
-      const disposeRoute = scoped.connection.fetch.register({
+      disposers.push(scoped.connection.fetch.register({
         path: OPEN_ROUTE,
         methods: ['GET'],
         requestBody: 'buffered',
         fetch: (request) => handleOpenRequest(openBridge, request),
-      });
+      }));
+      // The sidebar row's "show" command. Exact routes require an owner Peer,
+      // so only the authenticated page can reach it.
+      disposers.push(scoped.connection.fetch.register({
+        path: SHOW_ROUTE,
+        methods: ['POST'],
+        requestBody: 'buffered',
+        fetch: createShowHandler(reveal),
+      }));
       scoped.effect(() => () => {
         openBridge.dispose();
-        try {
-          void Promise.resolve(disposeRoute()).catch(() => {});
-        } catch {
-          /* a withdrawn registry needs no cleanup */
+        for (const dispose of disposers) {
+          try {
+            void Promise.resolve(dispose()).catch(() => {});
+          } catch {
+            /* a withdrawn registry needs no cleanup */
+          }
         }
       });
     } catch (error) {
       scoped.logger.warn(
-        'task-float: could not register the open-session route: %s',
+        'task-float: could not register the window routes: %s',
         error instanceof Error ? error.message : String(error),
       );
     }
@@ -151,6 +164,23 @@ export function apply(ctx, config) {
         error instanceof Error ? error.message : String(error),
       );
     }
+  }
+
+  /**
+   * Start the window from an explicit user command — the sidebar's Show row —
+   * instead of waiting for a config diff. Enabling the supervisor is
+   * idempotent: a running window is left alone. The `enabled` field is still
+   * persisted so the Settings card stays truthful.
+   * @returns Whether a companion process is tracked after the call.
+   */
+  function reveal() {
+    const wasRunning = supervisor.running;
+    supervisor.setEnabled(true);
+    if (!wasRunning && supervisor.running) {
+      ctx.logger.info('task-float: starting the window from the sidebar');
+    }
+    void writeEnabled(true);
+    return supervisor.running;
   }
 
   const supervisor = createCompanionSupervisor({

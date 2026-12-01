@@ -9,7 +9,9 @@ the tasks in a tkinter window and answers on stdout:
     {"type": "close"}                     when the user closed the window
 
 A card click asks the Host to bring that task's Session up in the DeepSeek
-Harness window; the window itself never navigates anything.
+Harness window; the window itself never navigates anything. A double-click does
+that and also raises the Harness window, which a background window cannot do for
+itself; double-clicking the title bar only raises it.
 
 It is spawned by ``index.js`` and must stay dependency-free: only the standard
 library and tkinter, which the bundled Python runtime already ships.
@@ -574,6 +576,9 @@ class FloatingWindow:
         for widget in (self.head, title):
             widget.bind("<Button-1>", self._drag_start)
             widget.bind("<B1-Motion>", self._drag_move)
+            # Double-clicking the title bar raises the Harness window without
+            # navigating; a card does the same and also opens its Session.
+            widget.bind("<Double-Button-1>", lambda _event: self._raise_harness())
 
         self._separator(self.body)
 
@@ -846,7 +851,17 @@ class FloatingWindow:
         """Make the whole card open its Session, with a pointer affordance."""
         for widget in widgets:
             widget.configure(cursor="hand2")
-            widget.bind("<Button-1>", lambda _event, tid=task_id: self._open(tid))
+            # A widget that owns its click (the ✓ button) keeps it; rebinding
+            # the sequence here would silently replace that handler.
+            if not getattr(widget, "_tf_own_click", False):
+                widget.bind("<Button-1>", lambda _event, tid=task_id: self._open(tid))
+                # Double-click is the deliberate gesture: it opens the Session
+                # *and* lifts the Harness window, which a background window
+                # cannot do for itself.
+                widget.bind(
+                    "<Double-Button-1>",
+                    lambda _event, tid=task_id: self._open_and_raise(tid),
+                )
             # "+" keeps any binding the widget already carries (the title's
             # truncation tooltip listens on <Enter>).
             widget.bind(
@@ -878,6 +893,20 @@ class FloatingWindow:
     def _open(self, task_id):
         """Ask the Host to bring this task's Session up in the Harness window."""
         send_message({"type": "open", "id": task_id})
+
+    def _open_and_raise(self, task_id):
+        """Double-click a card: lift the Harness window, then open its Session.
+
+        The click that produced this event made the companion the foreground
+        process, so the operating system permits handing the foreground to the
+        Harness window — something a background browser window cannot do.
+        """
+        self._raise_harness()
+        self._open(task_id)
+
+    def _raise_harness(self):
+        """Bring the Harness window to the front; a no-op where unsupported."""
+        platform_support.focus_app_window()
 
     def _build_dot(self, card, task_id, status, look):
         c = self.colors()
@@ -932,6 +961,9 @@ class FloatingWindow:
         )
         button.pack(side="right")
         button.bind("<Button-1>", lambda _event, tid=task_id: self._dismiss(tid))
+        # The card binds its own open handler across every painted part; this
+        # marker keeps that from replacing the acknowledgement click.
+        button._tf_own_click = True
         Tooltip(button, "标记已读", c["card"], c["fg"], c["border"], (FONT, 10))
         button.bind("<Enter>", lambda _event: button.configure(fg=self.colors()["ok"]), "+")
         button.bind("<Leave>", lambda _event: button.configure(fg=self.colors()["dim"]), "+")

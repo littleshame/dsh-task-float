@@ -10,6 +10,12 @@ window.__ModuleLoader__.load({
      * Host registers the same route below `/api` (`OPEN_ROUTE` in index.js).
      */
     const OPEN_ROUTE = 'api/task-float/requests';
+    /**
+     * The row's command route. Starting the window is a Host action, not a
+     * config edit: writing `enabled` only has an effect when the stored value
+     * changes, so a close followed by a click could leave the window hidden.
+     */
+    const SHOW_ROUTE = 'api/task-float/show';
     const RETRY_MIN_MS = 1000;
     const RETRY_MAX_MS = 30_000;
 
@@ -66,6 +72,36 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Ask the Host to start the window. The command route is authoritative; the
+     * settings update stays as a fallback so a Host from before the route still
+     * reacts. Neither failure may be silent, or the row looks dead.
+     * @param ctx - Client plugin context.
+     */
+    function showWindow(ctx) {
+      void fetch(SHOW_ROUTE, {
+        method: 'POST',
+        headers: { accept: 'application/json' },
+        cache: 'no-store',
+      })
+        .then((response) => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        })
+        .catch((error) => {
+          console.warn('task-float: show command failed; falling back to the enabled setting', error);
+          // Remote methods resolve `{ ok, value }` and never throw for a Host
+          // rejection, so the result must be inspected or the failure is lost.
+          return ctx.remote.settings.update(NAMESPACE, { enabled: true }, undefined).then((result) => {
+            if (result && result.ok === false) {
+              throw new Error(result.error?.message ?? 'settings write rejected');
+            }
+          });
+        })
+        .catch((error) => {
+          console.warn('task-float: could not show the floating window', error);
+        });
+    }
+
+    /**
      * Hold one long poll open on the Host and navigate for every Session it
      * hands over. The floating window runs in its own process, so this route is
      * the only way a card click can reach the GUI.
@@ -83,14 +119,22 @@ window.__ModuleLoader__.load({
         timer = setTimeout(resolve, ms);
       });
 
-      /** Navigate to one Session, degrading quietly when the UI is absent. */
+      /**
+       * Navigate to one Session, degrading quietly when the UI is absent.
+       *
+       * `uiWorkspace` is declared in `inject`: Cordis throws when a service is
+       * read without being injected, and that throw used to surface inside the
+       * long-poll loop — where it was mistaken for a network failure, so every
+       * card click was dropped silently. The whole read is guarded here for the
+       * same reason: one bad navigation must not cost the next request.
+       */
       const open = (id) => {
-        const workspace = ctx.uiWorkspace;
-        if (!workspace || typeof workspace.openSession !== 'function') {
-          console.warn('task-float: session navigation unavailable, cannot open', id);
-          return;
-        }
         try {
+          const workspace = ctx.uiWorkspace;
+          if (!workspace || typeof workspace.openSession !== 'function') {
+            console.warn('task-float: session navigation unavailable, cannot open', id);
+            return;
+          }
           workspace.openSession(id);
         } catch (error) {
           console.warn('task-float: could not open session', id, error);
@@ -128,7 +172,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'locale', 'remote', 'remote.settings'],
+      inject: ['slots', 'locale', 'remote', 'remote.settings', 'uiWorkspace'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register('taskFloat', {
           en: { show: 'Show task float' },
@@ -141,7 +185,7 @@ window.__ModuleLoader__.load({
           id: 'task-float',
           locale: 'taskFloat',
           inject: () => ({
-            show: () => { void ctx.remote.settings.update(NAMESPACE, { enabled: true }, undefined).catch(() => {}); },
+            show: () => showWindow(ctx),
           }),
         }, ShowButton));
 

@@ -9,11 +9,15 @@ Windows support is the one that ships today; the macOS and Linux branches are
 deliberately small and easy to verify on the real thing.
 """
 
+import os
 import subprocess
 import sys
 
 #: Query timeout for the small OS commands used off Windows.
 QUERY_TIMEOUT = 2.0
+
+#: Window-title fragment identifying the Harness application window.
+HARNESS_WINDOW_TITLE = "DeepSeek Harness"
 
 # ---- theme and motion ----------------------------------------------------
 
@@ -153,8 +157,86 @@ def apply_window_chrome(root):
         pass
 
 
-# ---- wheel ---------------------------------------------------------------
+def focus_app_window(platform=None, title=HARNESS_WINDOW_TITLE):
+    """Bring the Harness application window to the foreground.
 
+    Called from a click inside the floating window, so this process owns the
+    foreground at that moment and Windows permits handing it to another window.
+    A minimized window is restored first. Every other platform, and a window
+    the user has since closed, is a quiet no-op.
+
+    @param platform - OS name to act for; defaults to the running interpreter's.
+    @param title - Window-title fragment identifying the Harness window.
+    @returns Whether a matching window was raised.
+    """
+    platform = sys.platform if platform is None else platform
+    if not platform.startswith("win"):
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        own_pid = os.getpid()
+        found = []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def visit(hwnd, _lparam):
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            # Our own window carries the same title, so never raise ourselves.
+            if pid.value == own_pid or not user32.IsWindowVisible(hwnd):
+                return True
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length <= 0:
+                return True
+            text = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, text, length + 1)
+            if title not in text.value:
+                return True
+            # Another task-float window (a second Harness instance, or this
+            # plugin reloaded) is titled the same, but it is a Tk toplevel —
+            # never the application window the user asked to raise.
+            klass = ctypes.create_unicode_buffer(256)
+            user32.GetClassNameW(hwnd, klass, 256)
+            if klass.value.startswith("Tk"):
+                return True
+            found.append(hwnd)
+            return True
+
+        user32.EnumWindows(visit, 0)
+        if not found:
+            return False
+        hwnd = found[0]
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+        user32.AllowSetForegroundWindow(0xFFFFFFFF)  # ASFW_ANY
+        user32.SetForegroundWindow(hwnd)
+        if user32.GetForegroundWindow() != hwnd:
+            # A borderless, tool-window companion may never become the
+            # foreground process itself, and Windows then refuses the hand-off.
+            # Attaching to the foreground input queue makes the request legal.
+            try:
+                kernel32 = ctypes.windll.kernel32
+                foreground = user32.GetForegroundWindow()
+                target_thread = wintypes.DWORD()
+                user32.GetWindowThreadProcessId(foreground, ctypes.byref(target_thread))
+                current_thread = kernel32.GetCurrentThreadId()
+                if target_thread.value and target_thread.value != current_thread:
+                    user32.AttachThreadInput(current_thread, target_thread.value, True)
+                    try:
+                        user32.SetForegroundWindow(hwnd)
+                    finally:
+                        user32.AttachThreadInput(current_thread, target_thread.value, False)
+            except Exception:
+                pass
+        user32.BringWindowToTop(hwnd)
+        return True
+    except Exception:
+        return False
+
+
+# ---- wheel ---------------------------------------------------------------
 
 def wheel_direction(event, platform=None):
     """Translate one wheel event into scroll steps: -1 up, +1 down, 0 ignore.

@@ -124,6 +124,54 @@ class StdioProtocolTests(unittest.TestCase):
         finally:
             driver.unlink(missing_ok=True)
 
+    def test_double_click_raises_the_harness_window_and_opens_the_session(self):
+        driver = HERE / "_double_click_driver.py"
+        driver.write_text(textwrap.dedent("""
+            import json
+            import sys
+            sys.path.insert(0, r"%s")
+            import companion
+
+            raised = []
+            companion.platform_support.focus_app_window = (
+                lambda *args, **kwargs: raised.append(True) or True
+            )
+            root = companion.tk.Tk()
+            root.withdraw()
+            window = companion.FloatingWindow(root)
+            window.feed(
+                '{"type":"state","tasks":[{"id":"s1","title":"任务","status":"done",'
+                '"startedAt":1,"completedAt":2,"workspace":"w"}]}'
+            )
+            window._open_and_raise("s1")
+            parts = window._card_parts.get("s1") or []
+            print(json.dumps({
+                "raised": len(raised),
+                "parts": len(parts),
+                "open_bindings": len([w for w in parts if w.bind("<Double-Button-1>")]),
+                "own_click": len([w for w in parts if getattr(w, "_tf_own_click", False)]),
+            }))
+            root.destroy()
+        """) % str(ROOT), encoding="utf-8")
+        try:
+            proc = start(driver)
+            out, err = proc.communicate(timeout=15)
+            self.assertEqual(proc.returncode, 0, err.decode("utf-8", "replace"))
+            lines = [line for line in out.decode("utf-8").splitlines() if line.strip()]
+            messages = [json.loads(line) for line in lines]
+            self.assertTrue(
+                any(message == {"type": "open", "id": "s1"} for message in messages),
+                "double-click must still open the task's Session",
+            )
+            summary = messages[-1]
+            self.assertEqual(summary["raised"], 1, "the Harness window must be raised once")
+            # The ✓ acknowledgement owns its click, so it must not carry the
+            # card's open bindings; every other card part must.
+            self.assertEqual(summary["own_click"], 1)
+            self.assertEqual(summary["open_bindings"], summary["parts"] - 1)
+        finally:
+            driver.unlink(missing_ok=True)
+
     def test_dismiss_removes_locally_and_emits_the_dismiss_message(self):
         driver = HERE / "_dismiss_driver.py"
         driver.write_text(textwrap.dedent("""

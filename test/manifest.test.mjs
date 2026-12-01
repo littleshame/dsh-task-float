@@ -119,9 +119,25 @@ test('card clicks reach the browser through the exact Fetch route', () => {
   const client = readFileSync(join(root, 'client.js'), 'utf8');
   assert.match(client, /api\/task-float\/requests/, 'client polls the route host half registers');
   assert.match(client, /uiWorkspace/, 'navigation belongs to the Client');
+  // Cordis throws on a service read that is not declared, and the throw would
+  // be swallowed by the poll's retry loop; the dependency must be injected.
+  assert.match(client, /inject: \[[^\]]*'uiWorkspace'/, 'the navigation service is declared in inject');
 
   const companion = readFileSync(join(root, 'companion.py'), 'utf8');
   assert.match(companion, /"type": "open"/, 'the window reports a click');
+});
+
+test('the More row asks the Host to start the window directly', () => {
+  const host = readFileSync(join(root, 'index.js'), 'utf8');
+  assert.match(host, /from '\.\/lib\/show-request\.js'/);
+  assert.match(host, /path: SHOW_ROUTE/);
+  assert.match(host, /setEnabled\(true\)/);
+
+  const client = readFileSync(join(root, 'client.js'), 'utf8');
+  assert.match(client, /api\/task-float\/show/, 'client posts the show command');
+  // Remote methods resolve `{ ok:false }` instead of throwing, so a failure
+  // must be inspected rather than swallowed into a dead menu row.
+  assert.ok(!/\.catch\(\(\) => \{\}\)/.test(client), 'show failures are not swallowed silently');
 });
 
 test('the waiting state is observed from the request waterfalls', () => {

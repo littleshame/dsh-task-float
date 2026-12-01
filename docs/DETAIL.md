@@ -17,6 +17,7 @@ A floating, always-on-top desktop window built for one failure mode: a task fini
 - The header carries the count of results still waiting to be read (`2 待查看`), so they stay visible even when the cards are scrolled away.
 - With nothing to show, the window collapses to its header bar: no empty box, just the title, the word `空闲`, and the close button.
 - Hovering a card outlines it, and clicking a card brings that task's Session up in the DeepSeek Harness window.
+- Double-clicking a card does the same and also raises the DeepSeek Harness window itself; double-clicking the title bar only raises it.
 - Hovering a truncated title, the workspace name, the close button, or the `✓` button reveals a tooltip after a short delay, kept inside the screen.
 
 ## How it works

@@ -342,6 +342,12 @@ class HeaderStateTests(unittest.TestCase):
         self.assertEqual(companion.header_state(tasks), "2 待查看")
 
 
+class FocusAppWindowTests(unittest.TestCase):
+    def test_other_platforms_are_a_quiet_no_op(self):
+        self.assertFalse(companion.platform_support.focus_app_window(platform="darwin"))
+        self.assertFalse(companion.platform_support.focus_app_window(platform="linux"))
+
+
 class ScaleTests(unittest.TestCase):
     def test_96_dpi_is_the_baseline(self):
         self.assertAlmostEqual(companion.effective_scale(96 / 72), 1.0)
