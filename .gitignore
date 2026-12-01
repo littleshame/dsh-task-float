@@ -1,0 +1,14 @@
+# Dependencies (installed into the linked plugin directory)
+node_modules/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# Local scratch / capture artifacts
+.shot.png
+*.log
+.DS_Store
+
+# Standalone dev state for dev.ps1
+.dev/

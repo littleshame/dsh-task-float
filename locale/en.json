@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Task float",
+    "description": "A floating always-on-top window built around finished work: a task that has just completed lights up and briefly pulses, above whatever is still running, so a finished Session is not left sitting unattended while you work in another application.",
+    "detail": "docs/DETAIL.md"
+  }
+}

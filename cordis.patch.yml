@@ -1,0 +1,4 @@
+- insert:
+    - id: task-float
+      name: 'dsh-task-float'
+      config: {}
