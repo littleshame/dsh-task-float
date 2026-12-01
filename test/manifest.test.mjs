@@ -13,11 +13,11 @@ function readJson(rel) {
 
 const manifest = readJson('package.json');
 
-test('manifest is a private ESM bundle with a patch', () => {
+test('manifest is a publishable ESM bundle with a patch', () => {
   assert.equal(manifest.name, 'dsh-task-float');
   assert.ok(!manifest.name.includes('/'), 'bundle name stays unscoped');
   assert.equal(manifest.type, 'module');
-  assert.equal(manifest.private, true);
+  assert.notEqual(manifest.private, true, 'the package must stay publishable to npm');
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml');
 });
 
