@@ -2,7 +2,7 @@
 
 DeepSeek Harness 的任务悬浮窗插件：把任务钉在桌面上一个置顶小窗里，任务跑完时提醒你，而不是等你切回 DSH 才发现。
 
-窗口本身是一个独立的 Python/tkinter 程序（源码在 `task-float-companion` 仓库），本仓库保留一份同步副本，因此插件装好即可运行，不需要额外下载。
+窗口本身是一个独立的 Python/tkinter 程序（源码在 [task-float-companion](https://github.com/littleshame/task-float-companion) 仓库），本仓库保留一份同步副本，因此插件装好即可运行，不需要额外下载。
 
 ## 它做什么
 
