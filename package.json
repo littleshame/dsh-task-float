@@ -1,6 +1,6 @@
 {
   "name": "dsh-task-float",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Floating always-on-top task window for DeepSeek Harness: finished tasks surface even while you work in another application.",
   "keywords": [
     "dsh",
@@ -30,6 +30,7 @@
     "lib/python-runtime.js",
     "lib/show-request.js",
     "lib/tracker.js",
+    "lib/waiting.js",
     "lib/supervisor-policy.js",
     "cordis.patch.yml",
     "locale/en.json",
@@ -39,7 +40,7 @@
   ],
   "scripts": {
     "dev": "powershell -NoProfile -ExecutionPolicy Bypass -File ./dev.ps1",
-    "test": "node --test test/tracker.test.mjs test/supervisor-policy.test.mjs test/companion-supervisor.test.mjs test/python-runtime.test.mjs test/open-bridge.test.mjs test/show-request.test.mjs test/manifest.test.mjs",
+    "test": "node --test test/tracker.test.mjs test/supervisor-policy.test.mjs test/companion-supervisor.test.mjs test/python-runtime.test.mjs test/open-bridge.test.mjs test/show-request.test.mjs test/waiting.test.mjs test/manifest.test.mjs",
     "test:py": "python -m unittest discover -s test -p \"test_*.py\"",
     "sync:companion": "node scripts/sync-companion.mjs"
   },

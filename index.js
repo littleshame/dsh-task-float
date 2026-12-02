@@ -7,6 +7,7 @@ import { resolvePythonRuntime } from './lib/python-runtime.js';
 import { createShowHandler, SHOW_ROUTE } from './lib/show-request.js';
 import { createRestartPolicy } from './lib/supervisor-policy.js';
 import { createTracker } from './lib/tracker.js';
+import { attachWaitingRequests } from './lib/waiting.js';
 
 export const inject = ['agents', 'sessions'];
 
@@ -19,9 +20,6 @@ const FALLBACK_TITLE_LENGTH = 10;
 
 /** The path the browser long-polls for card clicks; matches `client.js`. */
 const OPEN_ROUTE = '/api/task-float/requests';
-
-/** Requests that mean "the agent is waiting on the user", not on the model. */
-const WAITING_EVENTS = ['approval/request', 'user-questions/request'];
 
 /**
  * Host half of the task-float plugin.
@@ -60,38 +58,6 @@ export function apply(ctx, config) {
 
   const tracker = createTracker({ titleOf, workspaceOf });
   const openBridge = createOpenBridge();
-  /** Open user-facing requests per session, so overlapping ones cannot flicker. */
-  const pending = new Map();
-
-  /**
-   * Track one open approval/question per session and mirror the aggregate onto
-   * the card, so two overlapping requests keep the task waiting till both settle.
-   * @param id - Session id carried by the request's agent.
-   * @param delta - +1 when a request opens, -1 when it settles.
-   */
-  function markPending(id, delta) {
-    if (typeof id !== 'string') return;
-    const count = (pending.get(id) ?? 0) + delta;
-    if (count > 0) pending.set(id, count);
-    else pending.delete(id);
-    if (tracker.setWaiting(id, count > 0)) push();
-  }
-
-  // `agent.status` only knows idle/running, so the "blocked on the user" state
-  // is observed from the requests that actually block it. Not an arrow
-  // function: a scope-filtered waterfall binds the routed Agent as `this`, and
-  // a request may carry no `agent` field of its own.
-  for (const event of WAITING_EVENTS) {
-    ctx.on(event, async function trackPending(request, next) {
-      const id = request?.agent?.id ?? this?.id;
-      markPending(id, 1);
-      try {
-        return await next();
-      } finally {
-        markPending(id, -1);
-      }
-    });
-  }
 
   // The only Host -> browser channel a third-party plugin has: one exact Fetch
   // route that the Client holds open (see client.js and lib/open-bridge.js).
@@ -220,6 +186,15 @@ export function apply(ctx, config) {
     onExhausted() {
       void writeEnabled(false);
     },
+  });
+
+  // `agent.status` only knows idle/running, so "blocked on the user" is
+  // observed from the requests that actually block the agent. The helper
+  // prepends its listeners: the Web bridge owns these waterfalls and resolves
+  // them without calling next().
+  attachWaitingRequests(ctx, {
+    setWaiting: (id, waiting) => tracker.setWaiting(id, waiting),
+    push,
   });
 
   function upsertAgent(agent) {

@@ -101,6 +101,7 @@ test('the client half registers into a declared slot and ships a style block', (
 test('the host half stays wiring-only and imports its helpers', () => {
   const host = readFileSync(join(root, 'index.js'), 'utf8');
   assert.match(host, /from '\.\/lib\/tracker\.js'/);
+  assert.match(host, /from '\.\/lib\/waiting\.js'/);
   assert.match(host, /from '\.\/lib\/companion-supervisor\.js'/);
   assert.match(host, /from '\.\/lib\/python-runtime\.js'/);
   assert.match(host, /@deepseek-ai\/schemastery/);
@@ -142,9 +143,14 @@ test('the More row asks the Host to start the window directly', () => {
 
 test('the waiting state is observed from the request waterfalls', () => {
   const host = readFileSync(join(root, 'index.js'), 'utf8');
-  assert.match(host, /'approval\/request'/);
-  assert.match(host, /'user-questions\/request'/);
-  assert.match(host, /markPending/);
+  const waiting = readFileSync(join(root, 'lib/waiting.js'), 'utf8');
+  assert.match(host, /attachWaitingRequests\(ctx/);
+  assert.match(waiting, /'approval\/request'/);
+  assert.match(waiting, /'user-questions\/request'/);
+  assert.match(waiting, /request\?\.agent\?\.id/);
+  // The Web bridge owns these waterfalls and resolves without calling next(),
+  // so the observer must be prepended to sit outside that owner.
+  assert.match(waiting, /prepend: true/);
 });
 
 test('per-OS behaviour lives behind one module', () => {
